@@ -3834,3 +3834,34 @@ Feature: nmcli - general
     * Start following journal
     * Add "ethernet" connection named "eth3" for device "eth3"
     * "probe created with ebpf enabled" is visible in journal
+
+
+    @NM_print_config_selinux
+    Scenario: NM - general - NetworkManager --print-config via systemd unit without AVC denials
+    * Commentary
+      """
+      Test that running NetworkManager --print-config in a systemd unit
+      does not trigger SELinux AVC denials.
+      """
+    * Execute "if [ -d /root/.cache ]; then mv /root/.cache /root/.cache.backup-nm-test; fi"
+    * Cleanup execute "if [ -d /root/.cache.backup-nm-test ]; then rm -rf /root/.cache; mv /root/.cache.backup-nm-test /root/.cache; fi"
+    * Execute "cat > /run/systemd/system/nm-print-config-test.service << 'EOF'
+[Unit]
+Description=Test NetworkManager --print-config
+After=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/NetworkManager --print-config
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
+EOF"
+    * Execute "systemctl daemon-reload"
+    * Execute "systemctl start nm-print-config-test.service"
+    When "code=exited, status=0/SUCCESS" is visible with command "systemctl status nm-print-config-test.service" in "5" seconds
+    * Cleanup execute "systemctl stop nm-print-config-test.service || true"
+    * Cleanup execute "rm -f /run/systemd/system/nm-print-config-test.service"
+    * Cleanup execute "systemctl daemon-reload"
